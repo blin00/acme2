@@ -56,6 +56,8 @@ pub struct Order {
   pub not_before: Option<String>,
   /// The requested value of the notAfter field in the certificate.
   pub not_after: Option<String>,
+  /// The profile to use for this order.
+  pub profile: Option<String>,
 
   /// The error that occurred while processing the order, if any.
   pub error: Option<ServerError>,
@@ -82,6 +84,7 @@ pub struct OrderBuilder {
   account: Arc<Account>,
 
   identifiers: Vec<Identifier>,
+  profile: Option<String>,
   // TODO(lucacasonato): externalAccountBinding
 }
 
@@ -90,6 +93,7 @@ impl OrderBuilder {
     OrderBuilder {
       account,
       identifiers: vec![],
+      profile: None,
     }
   }
 
@@ -111,17 +115,28 @@ impl OrderBuilder {
     self
   }
 
+  /// Set the profile for this order.
+  pub fn set_profile(&mut self, profile: Option<String>) -> &mut Self {
+    self.profile = profile;
+    self
+  }
+
   /// This will request a new [`Order`] from the ACME server.
   #[instrument(level = Level::INFO, name = "acme2::OrderBuilder::build", err, skip(self), fields(identifiers = ?self.identifiers, order_url = field::Empty))]
   pub async fn build(&mut self) -> Result<Order, Error> {
     let dir = self.account.directory.clone().unwrap();
 
+    let mut payload = json!({
+      "identifiers": self.identifiers,
+    });
+    if let Some(profile) = &self.profile {
+      payload["profile"] = json!(profile);
+    }
+
     let (res, headers) = dir
       .authenticated_request::<_, Order>(
         &dir.new_order_url,
-        json!({
-          "identifiers": self.identifiers,
-        }),
+        payload,
         self.account.private_key.clone().unwrap(),
         Some(self.account.id.clone()),
       )
